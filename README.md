@@ -20,17 +20,19 @@ Choose **Enable voice** once to start listening now and at future launches. **St
 
 |Request|What it does|
 |---|---|
-|Open YouTube|Sends the fixed YouTube homepage to the default browser for either voice or text. No general desktop control grant is needed.|
+|Open YouTube|The local model resolves a website name to an HTTPS homepage. It also accepts other sites, including explicit public domains.|
+|Minimize the tab|Minimizes the previous browser window without closing tabs. Say “restore it” to bring it back.|
+|Move your mouse over Save|Locates an accessible control by name or meaning. Approve the target before the pointer moves.|
 |What time is it?|Reads the system clock without a model.|
 |Remember my dog is called Pepper|Saves an explicit encrypted note. Try “recall dog” after restarting.|
 |What is on my screen?|Enable the monitor button and focus a regular app before returning to Lunalo. Only the last active window is used.|
 |Where is Save?|With window access, finds a matching accessible control or shows an experimental visual estimate.|
-|Open calculator|Enable desktop actions in Settings → Window & tools. Approve the launch.|
-|Click Save|Requires both permissions. Check the target before selecting Allow once.|
+|Open calculator|Approve the proposed application launch.|
+|Click Save|Approve inspection if window access is off. Review the label and highlight. On approval Lunalo moves the pointer and physically clicks. Move the mouse to take over.|
 |Move to 180,90|Move to a window-relative physical pixel. Raw points are explicit user input.|
 |Scroll down, right click File, double click 80,120, drag 60,80 to 120,150|Use one command per request.|
 |Type hello|Replaces the whole value of a focused, writable UI Automation field after approval.|
-|Open notepad then maximize|A bounded sequence of up to four distinct typed commands. Each action needs approval. Stops on an unverified step. Window operations also require window access.|
+|Open notepad then maximize|The local planner can propose up to four distinct steps from typed or spoken requests. Execution stops on an unverified step.|
 
 ## Build from source
 
@@ -48,8 +50,10 @@ Supply models under models as described in [model notes](docs/models.md). Privat
 
 ## Privacy and scope
 
-The default provider is Local. Window and desktop-action grants reset on restart. The explicit listen-on-launch setting persists until disabled. Stop mutes the current session. Hiding the bar via the minus button stops voice. While window sharing is on, the expanded visible bar samples the last active eligible window and keeps its latest distinct frame in RAM. A question or action takes a fresh snapshot. Review exclusions before sharing. Title and process filters and password focus checks cannot detect all sensitive content. Pause capture before visiting private pages. Do not use the assistant to approve payments, enter credentials or operate elevated windows.
+The default provider is Local. Window sharing resets on restart. The silver appearance is the default. Toggle it under Settings → General. The explicit listen-on-launch setting persists until disabled. Stop mutes the current session. Hiding the bar via the minus button stops voice. While window sharing is on, the expanded visible bar samples the last active eligible window and keeps its latest distinct frame in RAM. A question or action takes a fresh snapshot. Review exclusions before sharing. Title and process filters and password focus checks cannot detect all sensitive content. Pause capture before visiting private pages. Do not use the assistant to approve payments, enter credentials or operate elevated windows.
 
-Only typed chat and its recent conversational context can use an explicitly configured external provider. The provider selector accepts OpenAI-compatible streaming chat and Anthropic Messages. Use trusted endpoints only. User-controlled text entered into chat may itself contain secrets. The desktop prevents observed content and model answers from executing commands. A model may suggest one of three allowlisted launches. Review every desktop action independently. “Open YouTube” is a direct shortcut. Anyone within earshot can trigger it while listening. It only opens the homepage and accepts no additional URL or search terms.
+Only typed chat and its recent conversational context can use an explicitly configured external provider. The provider selector accepts OpenAI-compatible streaming chat and Anthropic Messages. Use trusted endpoints only. User-controlled text entered into chat may itself contain secrets. Control labels are untrusted. Only user requests go to the local action planner. The app checks each proposed operation and only opens public-style HTTPS hostnames, without paths or queries. Explicit matching domains and simple matching .com names can open directly. Model guesses about other destinations require approval. Check the hostname carefully. Name matching does not verify site ownership.
+
+Anyone within earshot may trigger voice commands, including website navigation and reversible window changes. Mute before playing untrusted audio. Clicks, typing, desktop application launches and switches require review. If you switch to a different task, check the target before you approve. Use Ctrl + Alt + X to stop.
 
 This is a supervised early release. See [measured results and limits](docs/results.md), [implementation notes](docs/models.md) and [reference selections](docs/selection.md). Original source and artwork are under [Apache 2.0](LICENSE). Weights and third-party binaries are excluded from Git.

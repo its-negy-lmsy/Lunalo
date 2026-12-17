@@ -28,6 +28,14 @@ The new voice test uses two synthesized turns through the same PCM detector. A s
 
 In the final test, the first 100 ms audio packet of a warm female LFM3 response reached waveOut in 602 ms. The stream finished in 3835 ms. A separate neural response was interrupted in 177 ms from the start of simulated microphone input, including the three-frame onset detector. These are single measurements. The audio samples were silenced for device tests, so these timings do not measure physical sound or room acoustics. The UI and isolated desktop tests also passed with the keyboard hidden and expanded.
 
+## Silver desktop revision
+
+The isolated Chrome regression ran on the compiled executable with a local HTML fixture and its own profile under cache. Windows synthesized “Open YouTube” and “Minimize the tab”. LFM3 transcribed both, planned a website and a window operation, and selected youtube.com. The test replaced the network destination with the local fixture. Chrome exposed a caption target at (995,101) with size 57 × 49. The app moved there and verified the minimized window, then restored it on a follow-up request. The browser test approved a click on the fixture's Save button. Cursor displacement, the new label Saved and a changed page title were verified. The desktop fixture also passed rejection and approval paths. Separate synthetic voice testing measured 170 ms to interrupt a neural stream.
+
+With Lunalo closed, use the optional executable arguments --plans for planner-only probes or --browser-test for a Chrome test using the real pointer. The latter requires Chrome at its standard 64-bit Program Files path. Do not interact with the mouse during that test. The log goes to cache/browser-test.txt. It does not verify navigation to a live website.
+
+The planner can misinterpret indirect wording. In standalone probes it sometimes confused hover, scroll and window state, and proposed an action for a how-to question. The engine checks request type separately, requires confirmation for ambiguous actions and restricts click targets. These checks do not guarantee model accuracy. Review before granting input.
+
 ## Boundaries
 
 * Audio input and output run concurrently with speech interruption. There is no incremental ASR, native continuous speech-to-speech or full acoustic echo cancellation. Responses wait for an utterance boundary. Loud speakers, music or background voices may trigger interruption. Physical mic, speaker quality and end-to-end latency need real-world testing. Cold starts can take several seconds.

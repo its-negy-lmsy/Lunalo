@@ -15,15 +15,16 @@ namespace Lunalo
             using var log = new StreamWriter(Disk.Cache("voice-test.txt")) { AutoFlush = true };
             using var engine = new Engine(new Options { Router = false }, new Journal());
             int launches = 0;
-            engine.OpenSite = url =>
+            engine.OpenSite = (url,token) =>
             {
-                if (url != "https://www.youtube.com/") throw new Exception("Unexpected URL");
+                if (new Uri(url).Host.Replace("www.","") != "youtube.com") throw new Exception("Unexpected URL");
                 launches++;
+                return Task.FromResult(IntPtr.Zero);
             };
             engine.Update = (p,t) => log.WriteLine(p+" "+t);
             var ct = CancellationToken.None;
             await engine.Run("open youtube",null,IntPtr.Zero,ct);
-            if (launches != 1 || Engine.IsYouTube("don't open youtube") || Engine.IsYouTube("open youtube.com.evil"))
+            if (launches != 1 || Engine.DirectRequest("don't open youtube") || Engine.DirectRequest("How do I minimize a window?"))
                 throw new Exception("Typed command failed");
             log.WriteLine("Typed command and exclusions OK");
 

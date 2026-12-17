@@ -37,6 +37,16 @@ namespace Lunalo
             Disk.Init();
             try
             {
+                if (args.Contains("--browser-test"))
+                {
+                    Task.Run(BrowserChecks.Run).GetAwaiter().GetResult();
+                    return 0;
+                }
+                if (args.Contains("--plans"))
+                {
+                    Task.Run(Backend.CheckPlans).GetAwaiter().GetResult();
+                    return 0;
+                }
                 if (args.Contains("--voice-test"))
                 {
                     Task.Run(VoiceChecks.Run).GetAwaiter().GetResult();
@@ -55,6 +65,7 @@ namespace Lunalo
                 using var mutex = new Mutex(true, "Local\\LunaloDesktop", out bool first);
                 if (!first)
                 {
+                    if (args.Contains("--ui-test")) throw new InvalidOperationException("Close Lunalo before testing.");
                     SignalShow();
                     return 0;
                 }

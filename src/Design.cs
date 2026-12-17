@@ -17,10 +17,14 @@ namespace Lunalo
         {
             Ink = Color(light ? "#101B2E" : "#F2F6FC");
             Muted = Color(light ? "#4E6076" : "#A6B6CA");
-            Accent = Color(light ? "#365982" : "#BAD6FA");
-            Paper = Color(light ? "#F5F8FC" : "#080F1D");
-            Line = Color(light ? "#D3DFEB" : "#314159");
-            Surface = Color(light ? "#E4EBF4" : "#14233A");
+            Accent = Color(light ? "#435D83" : "#BAD6FA");
+            Paper = light ? new LinearGradientBrush(new GradientStopCollection {
+                new GradientStop(Colors.White,0),
+                new GradientStop(System.Windows.Media.Color.FromRgb(245,248,252),.38),
+                new GradientStop(System.Windows.Media.Color.FromRgb(225,231,241),1)
+            },90) : Color("#080F1D");
+            Line = Color(light ? "#ABBACF" : "#314159");
+            Surface = Color(light ? "#D5DFEB" : "#14233A");
             Contrast = light ? Brushes.White : Color("#071222");
         }
 
@@ -102,7 +106,7 @@ namespace Lunalo
             };
             var ring = new Border
             {
-                BorderBrush = Color("#B3D5FF"),
+                BorderBrush = Color("#7594BF"),
                 BorderThickness = new Thickness(3),
                 CornerRadius = new CornerRadius(10),
                 Background = Color("#228CB9ED"),
@@ -111,7 +115,7 @@ namespace Lunalo
             var tag = new Border
             {
                 Child = Label(label, 12, Color("#101D30")),
-                Background = Color("#C4DCFF"),
+                Background = Color("#E3EBF7"),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(9, 3, 9, 3),
                 HorizontalAlignment = HorizontalAlignment.Center,

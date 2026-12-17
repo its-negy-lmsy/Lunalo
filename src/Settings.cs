@@ -91,7 +91,7 @@ namespace Lunalo
                         journal.Trim(draft.Days);
                     draft.VoiceSetup = true;
                     var saved = draft.Copy();
-                    saved.Watch = saved.Mic = saved.Control = false;
+                    saved.Watch = saved.Mic = false;
                     if (!draft.Hands) saved.StartVoice = draft.StartVoice = false;
                     Disk.Save("settings.dat", saved);
                     engine.Dispose();
@@ -206,7 +206,7 @@ namespace Lunalo
             }
 
             Section("General");
-            Flag("Light appearance", draft.Light, v => draft.Light = v);
+            Flag("Moonlight silver", draft.Light, v => draft.Light = v);
             Info("Ctrl + Alt + Space     Show Lunalo\nCtrl + Alt + M             Tap to toggle or hold to speak\nCtrl + Alt + X              Stop immediately\nEsc                              Stop while focused\n\nDrag the title to move. Double-click to collapse.");
             Info("Type help for examples. Saving resets the current conversation and releases loaded models.");
             Info(hotkeyError);
@@ -235,9 +235,9 @@ namespace Lunalo
             Info("English transcription. In duplex mode the mic stays active during replies. Speak over Lunalo to interrupt. Use headphones if the speakers trigger the mic.");
             Section("Window & tools");
             Flag("Allow window snapshots this session", draft.Watch, v => draft.Watch = v);
-            Flag("Allow reviewed desktop actions this session", draft.Control, v => draft.Control = v);
+            Flag("Move the pointer to window controls", draft.ShowPointer, v => draft.ShowPointer = v);
             Flag("Use FunctionGemma for app suggestions", draft.UseTools, v => draft.UseTools = v);
-            Info("Only the last active window is sampled. Avoid sharing sensitive content. Every desktop action requires a separate approval.");
+            Info("Only the last active window is sampled. Avoid sharing sensitive content. Clicks and typing require approval. Explicit window adjustments use Windows directly.");
             Field("Excluded titles or process names, comma separated", draft.Exclude, v => draft.Exclude = v);
             Choose("Maximum image width", new[] { "800", "1024", "1280", "1600" }, Array.IndexOf(new[] { 800, 1024, 1280, 1600 }, draft.Width), i => draft.Width = new[] { 800, 1024, 1280, 1600 }[i]);
             Info("Launch Calculator, Paint or Notepad. Try “click Save”, “move to 80,120”, “scroll down” or “maximize”. No shell or remote MCP access.");
