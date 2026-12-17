@@ -144,9 +144,9 @@ namespace Lunalo
 
         readonly List<IntPtr> buffers = new List<IntPtr>();
         IntPtr input;
-        readonly MemoryStream audio = new MemoryStream();
-        int index, quiet, spoken;
-        public double Level;
+        public readonly Duplex Stream = new Duplex();
+        int index;
+        public double Level => Stream.Level;
         public bool Active => input != IntPtr.Zero;
 
         public void Start(int id)
@@ -154,8 +154,8 @@ namespace Lunalo
             Dispose();
             var f = new Format(16000);
             Check(waveInOpen(out input, id, ref f, IntPtr.Zero, IntPtr.Zero, 0));
-            index = quiet = spoken = 0;
-            audio.SetLength(0);
+            index = 0;
+            Stream.Reset();
             try
             {
                 for (int i = 0; i < 12; i++)
@@ -185,43 +185,19 @@ namespace Lunalo
                     break;
                 var data = new byte[h.used];
                 Marshal.Copy(h.data, data, 0, data.Length);
-                audio.Write(data, 0, data.Length);
-                double sum = 0;
-                for (int j = 0; j + 1 < data.Length; j += 2)
-                {
-                    double a = BitConverter.ToInt16(data, j);
-                    sum += a * a;
-                }
-
-                Level = Math.Min(1, Math.Sqrt(sum / Math.Max(1, data.Length / 2)) / 5000);
-                if (Level > .11)
-                {
-                    spoken++;
-                    quiet = 0;
-                }
-                else
-                    quiet++;
                 Check(waveInAddBuffer(input, p, size));
                 index = (index + 1) % buffers.Count;
-                if (auto && spoken == 0 && audio.Length > 16000)
-                {
-                    var bytes = audio.ToArray();
-                    audio.SetLength(0);
-                    audio.Write(bytes, bytes.Length - 6400, 6400);
-                }
-
-                if (auto && quiet >= 19 && spoken >= 4 || audio.Length >= 960000)
-                    return true;
+                if (Stream.Push(data, auto)) return true;
             }
-
             return false;
         }
 
-        public byte[] Finish()
+        public byte[] Finish(bool continuous)
         {
-            Poll(false);
-            Dispose();
-            return audio.Length < 4000 || spoken < 2 ? null : Wav(audio.ToArray());
+            if (!continuous) Poll(false);
+            var wav = Stream.Take();
+            if (!continuous) Dispose();
+            return wav;
         }
 
         public void Dispose()
@@ -238,19 +214,80 @@ namespace Lunalo
             buffers.Clear();
             waveInClose(input);
             input = IntPtr.Zero;
-            Level = 0;
+            Stream.Reset();
         }
 
         public static byte[] SystemVoice(string text, string voice)
         {
             using var s = new SpeechSynthesizer();
-            if (voice != "")
-                s.SelectVoice(voice);
+            var selected = s.GetInstalledVoices().Where(v => v.Enabled && v.VoiceInfo.Gender == VoiceGender.Female)
+                .Select(v => v.VoiceInfo.Name).OrderByDescending(n => n == voice ? 2 : n.Contains("Hazel") ? 1 : 0).FirstOrDefault();
+            if (selected == null) throw new InvalidOperationException("No female Windows voice installed. Select LFM3 in Voice settings.");
+            s.SelectVoice(selected);
             using var ms = new MemoryStream();
             s.SetOutputToWaveStream(ms);
             s.Speak(text);
             s.SetOutputToNull();
             return ms.ToArray();
+        }
+
+        // Keep a bounded queue of 100 ms packets. Closing a turn resets the actual device.
+        public static async Task PlayStream(Stream stream, int id, CancellationToken ct, Action first, bool silent)
+        {
+            var queue = new Queue<IntPtr>();
+            var fmt = new Format(24000);
+            var bytes = new byte[4800];
+            Check(waveOutOpen(out var output, id, ref fmt, IntPtr.Zero, IntPtr.Zero, 0));
+            Playback reference = null;
+            void Release()
+            {
+                var item = queue.Dequeue();
+                waveOutUnprepareHeader(output, item, size);
+                Free(item);
+            }
+            try
+            {
+                using var reg = ct.Register(() => waveOutReset(output));
+                bool end = false;
+                while (!end)
+                {
+                    int n = 0;
+                    while (n < bytes.Length)
+                    {
+                        int read = await stream.ReadAsync(bytes, n, bytes.Length-n, ct);
+                        if (read == 0) { end = true; break; }
+                        n += read;
+                    }
+                    if (n == 0) break;
+                    if (n % 2 != 0) throw new InvalidDataException("Incomplete speech sample.");
+                    while (queue.Count >= 5 && (Read(queue.Peek()).flags & 1) == 0) await Task.Delay(8, ct);
+                    while (queue.Count > 0 && (Read(queue.Peek()).flags & 1) != 0) Release();
+                    ct.ThrowIfCancellationRequested();
+                    if (silent) Array.Clear(bytes, 0, n);
+                    var item = Buffer(n);
+                    queue.Enqueue(item);
+                    Marshal.Copy(bytes, 0, Read(item).data, n);
+                    Check(waveOutPrepareHeader(output, item, size));
+                    if (reference == null) reference = new Playback();
+                    reference.Append(bytes, n);
+                    Check(waveOutWrite(output, item, size));
+                    first?.Invoke();
+                    first = null;
+                }
+                if (reference == null) throw new InvalidDataException("No speech returned.");
+                while (queue.Count > 0)
+                {
+                    if ((Read(queue.Peek()).flags & 1) != 0) Release();
+                    else await Task.Delay(10,ct);
+                }
+            }
+            finally
+            {
+                reference?.Dispose();
+                waveOutReset(output);
+                while (queue.Count > 0) Release();
+                waveOutClose(output);
+            }
         }
 
         public static async Task Play(byte[] wav, int id, CancellationToken ct)
@@ -276,6 +313,7 @@ namespace Lunalo
                 Marshal.Copy(wav, offset, Read(p).data, len);
                 Check(waveOutPrepareHeader(output, p, size));
                 ct.ThrowIfCancellationRequested();
+                using var reference = new Playback(wav, offset, len, BitConverter.ToInt32(wav, 24));
                 Check(waveOutWrite(output, p, size));
                 using var reg = ct.Register(() => waveOutReset(output));
                 while ((Read(p).flags & 1) == 0)

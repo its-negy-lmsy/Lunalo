@@ -15,13 +15,13 @@ namespace Lunalo
         public readonly Brush Ink, Muted, Accent, Paper, Line, Surface, Contrast;
         public Design(bool light)
         {
-            Ink = Color(light ? "#20212A" : "#F6F5FC");
-            Muted = Color(light ? "#616371" : "#ABAAB8");
-            Accent = Color(light ? "#6251BE" : "#C4BAFF");
-            Paper = Color(light ? "#FBFBFE" : "#19191F");
-            Line = Color(light ? "#DDDDE6" : "#3A3943");
-            Surface = Color(light ? "#ECEBF3" : "#28282F");
-            Contrast = light ? Brushes.White : Color("#201D35");
+            Ink = Color(light ? "#101B2E" : "#F2F6FC");
+            Muted = Color(light ? "#4E6076" : "#A6B6CA");
+            Accent = Color(light ? "#365982" : "#BAD6FA");
+            Paper = Color(light ? "#F5F8FC" : "#080F1D");
+            Line = Color(light ? "#D3DFEB" : "#314159");
+            Surface = Color(light ? "#E4EBF4" : "#14233A");
+            Contrast = light ? Brushes.White : Color("#071222");
         }
 
         public TextBlock Label(string text, double size = 14, Brush brush = null) => new TextBlock
@@ -35,9 +35,9 @@ namespace Lunalo
         static readonly ControlTemplate Template = (ControlTemplate)XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>
  <Border Background='{TemplateBinding Background}' CornerRadius='17' Padding='{TemplateBinding Padding}'>
  <Grid><Border x:Name='Hover' Margin='-6,-3' CornerRadius='13'/><ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Grid></Border>
- <ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Hover' Property='Background' Value='#228C82D8'/></Trigger>
+ <ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Hover' Property='Background' Value='#229BBDE2'/></Trigger>
  <Trigger Property='IsPressed' Value='True'><Setter Property='Opacity' Value='0.65'/></Trigger>
- <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Hover' Property='Background' Value='#408C82D8'/></Trigger></ControlTemplate.Triggers></ControlTemplate>");
+ <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Hover' Property='Background' Value='#409BBDE2'/></Trigger></ControlTemplate.Triggers></ControlTemplate>");
         public Button Button(string text, string hint, Action action, bool glyph = false, bool primary = false)
         {
             var b = new Button
@@ -102,16 +102,16 @@ namespace Lunalo
             };
             var ring = new Border
             {
-                BorderBrush = Color("#B8A6FF"),
+                BorderBrush = Color("#B3D5FF"),
                 BorderThickness = new Thickness(3),
                 CornerRadius = new CornerRadius(10),
-                Background = Color("#229484FF"),
+                Background = Color("#228CB9ED"),
                 Margin = new Thickness(3, 27, 3, 3)
             };
             var tag = new Border
             {
-                Child = Label(label, 12, Color("#201A30")),
-                Background = Color("#C8B9FF"),
+                Child = Label(label, 12, Color("#101D30")),
+                Background = Color("#C4DCFF"),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(9, 3, 9, 3),
                 HorizontalAlignment = HorizontalAlignment.Center,

@@ -78,7 +78,7 @@ namespace Lunalo
 
     class Options
     {
-        public bool Light, Control, Watch, Mic, Hands, Semantic = true, Router = true, Speak = true, Neural, UseTools = true;
+        public bool Light, Control, Watch, Mic, Hands = true, StartVoice, VoiceSetup, Semantic = true, Router = true, Speak = true, Neural = true, UseTools = true;
         public int Width = 1280, Days = 30, Layers = 99, Context = 4096, Input = -1, Output = -1;
         public string Exclude = "keepass,bitwarden,1password,credential,bank,password,lastpass", Voice = "", Provider = "Local", Url = "", Key = "", Model = "";
         public Options Copy() => (Options)MemberwiseClone();

@@ -89,14 +89,17 @@ namespace Lunalo
                 {
                     lock (journal)
                         journal.Trim(draft.Days);
+                    draft.VoiceSetup = true;
                     var saved = draft.Copy();
                     saved.Watch = saved.Mic = saved.Control = false;
+                    if (!draft.Hands) saved.StartVoice = draft.StartVoice = false;
                     Disk.Save("settings.dat", saved);
                     engine.Dispose();
                     o = draft;
                     latest = null;
                     w.Close();
                     Build();
+                    if (o.Mic && o.Hands) { o.Mic = true; Talk(); }
                 }
                 catch (Exception ex)
                 {
@@ -209,9 +212,10 @@ namespace Lunalo
             Info(hotkeyError);
             Section("Voice");
             Flag("Allow microphone this session", draft.Mic, v => draft.Mic = v);
-            Flag("Hands-free turns after tapping the mic", draft.Hands, v => draft.Hands = v);
+            Flag("Duplex conversation · interrupt by speaking", draft.Hands, v => draft.Hands = v);
+            Flag("Listen on launch · microphone access at startup", draft.StartVoice, v => { draft.StartVoice = v; if (v) draft.Hands = true; });
             Flag("Speak replies to voice input", draft.Speak, v => draft.Speak = v);
-            Flag("Use LFM3 voice for spoken and typed replies", draft.Neural, v => draft.Neural = v);
+            Flag("LFM3 female voice · off uses faster Windows voice", draft.Neural, v => draft.Neural = v);
             Choose("Microphone", Voice.Devices(true), draft.Input + 1, i => draft.Input = i - 1);
             Choose("Speaker", Voice.Devices(false), draft.Output + 1, i => draft.Output = i - 1);
             try
@@ -219,8 +223,8 @@ namespace Lunalo
                 using var synth = new SpeechSynthesizer();
                 var names = new[]
                 {
-                    "System default"
-                }.Concat(synth.GetInstalledVoices().Where(v => v.Enabled).Select(v => v.VoiceInfo.Name)).ToArray();
+                    "Automatic · female"
+                }.Concat(synth.GetInstalledVoices().Where(v => v.Enabled && v.VoiceInfo.Gender == VoiceGender.Female).Select(v => v.VoiceInfo.Name)).ToArray();
                 Choose("Windows voice", names, Array.IndexOf(names, draft.Voice), i => draft.Voice = i == 0 ? "" : names[i]);
             }
             catch (Exception ex)
@@ -228,7 +232,7 @@ namespace Lunalo
                 Info(ex.Message);
             }
 
-            Info("English transcription. Hands-free pauses listening during replies. Tap the mic to interrupt.");
+            Info("English transcription. In duplex mode the mic stays active during replies. Speak over Lunalo to interrupt. Use headphones if the speakers trigger the mic.");
             Section("Window & tools");
             Flag("Allow window snapshots this session", draft.Watch, v => draft.Watch = v);
             Flag("Allow reviewed desktop actions this session", draft.Control, v => draft.Control = v);
