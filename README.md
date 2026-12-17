@@ -27,8 +27,9 @@ Choose **Enable voice** once to start listening now and at future launches. **St
 |Remember my dog is called Pepper|Saves an explicit encrypted note. Try “recall dog” after restarting.|
 |What is on my screen?|Enable the monitor button and focus a regular app before returning to Lunalo. Only the last active window is used.|
 |Where is Save?|With window access, finds a matching accessible control or shows an experimental visual estimate.|
-|Open calculator|Approve the proposed application launch.|
-|Click Save|Approve inspection if window access is off. Review the label and highlight. On approval Lunalo moves the pointer and physically clicks. Move the mouse to take over.|
+|Open calculator|Explicit requests for supported apps launch directly.|
+|Go to the Notifications tab|Finds a navigation control in the active window. If it is nested, Lunalo can select a parent tab and inspect the newly visible controls. Stops after four selections.|
+|Click Save|Review the label and highlight once. On approval Lunalo moves the pointer and physically clicks. Move the mouse to take over.|
 |Move to 180,90|Move to a window-relative physical pixel. Raw points are explicit user input.|
 |Scroll down, right click File, double click 80,120, drag 60,80 to 120,150|Use one command per request.|
 |Type hello|Replaces the whole value of a focused, writable UI Automation field after approval.|
@@ -54,6 +55,6 @@ The default provider is Local. Window sharing resets on restart. The silver appe
 
 Only typed chat and its recent conversational context can use an explicitly configured external provider. The provider selector accepts OpenAI-compatible streaming chat and Anthropic Messages. Use trusted endpoints only. User-controlled text entered into chat may itself contain secrets. Control labels are untrusted. Only user requests go to the local action planner. The app checks each proposed operation and only opens public-style HTTPS hostnames, without paths or queries. Explicit matching domains and simple matching .com names can open directly. Model guesses about other destinations require approval. Check the hostname carefully. Name matching does not verify site ownership.
 
-Anyone within earshot may trigger voice commands, including website navigation and reversible window changes. Mute before playing untrusted audio. Clicks, typing, desktop application launches and switches require review. If you switch to a different task, check the target before you approve. Use Ctrl + Alt + X to stop.
+Anyone within earshot may trigger voice commands, including website navigation and reversible window changes. Mute before playing untrusted audio. Named navigation can read accessibility labels and bounds locally without screenshots. Tab and tree navigation, scrolling, pointer movement, explicit supported launches and matching window switches work without a separate prompt. Other clicks, typing, pixel targets and uncertain operations still require review. If you switch to a different task, check the target before you approve. Use Ctrl + Alt + X to stop.
 
 This is a supervised early release. See [measured results and limits](docs/results.md), [implementation notes](docs/models.md) and [reference selections](docs/selection.md). Original source and artwork are under [Apache 2.0](LICENSE). Weights and third-party binaries are excluded from Git.

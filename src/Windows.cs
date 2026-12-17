@@ -124,7 +124,7 @@ namespace Lunalo
             {
                 ct.ThrowIfCancellationRequested();
                 ShowWindowAsync(h, 9);
-                await Task.Delay(260, ct);
+                for(int i=0; i<25 && Minimized(h); i++) await Task.Delay(20, ct);
                 if (action == "restore" && !Minimized(h) && Pid(h) == pid)
                     return "Window restored.";
             }

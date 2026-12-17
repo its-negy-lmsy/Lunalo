@@ -36,6 +36,12 @@ With Lunalo closed, use the optional executable arguments --plans for planner-on
 
 The planner can misinterpret indirect wording. In standalone probes it sometimes confused hover, scroll and window state, and proposed an action for a how-to question. The engine checks request type separately, requires confirmation for ambiguous actions and restricts click targets. These checks do not guarantee model accuracy. Review before granting input.
 
+## Adaptive navigation run
+
+With automatic screenshots disabled, the Chrome fixture initially hid Notifications inside Preferences. The user goal named only Notifications. The model chose Preferences using live accessibility labels. Lunalo verified the selection, read the newly visible controls and selected Notifications. A separate page-title assertion confirmed the result. No approval was requested for navigation. Save still required review and the test approved it automatically only inside the fixture.
+
+One warm run measured 751 ms for minimize including synthetic voice creation and local transcription, 70 ms for typed restore, 1123 ms for nested navigation and 410 ms for Save with automated approval. This excludes physical speech, microphone endpoint detection, spoken acknowledgement and any human review time. The browser destination was a local test page. General web navigation and arbitrary multi-step goals remain limited.
+
 ## Boundaries
 
 * Audio input and output run concurrently with speech interruption. There is no incremental ASR, native continuous speech-to-speech or full acoustic echo cancellation. Responses wait for an utterance boundary. Loud speakers, music or background voices may trigger interruption. Physical mic, speaker quality and end-to-end latency need real-world testing. Cold starts can take several seconds.
