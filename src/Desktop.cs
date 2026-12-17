@@ -55,7 +55,7 @@ namespace Lunalo
         Task Execute(Frame frame, Target target, string verb, string value, CancellationToken ct);
     }
 
-    class Desktop : IMotor
+    partial class Desktop : IMotor
     {
         [DllImport("user32.dll")]
         public static extern IntPtr GetForegroundWindow();
@@ -183,7 +183,7 @@ namespace Lunalo
             };
         }
 
-        public static Target Find(Frame frame, string label, CancellationToken ct)
+        public static Target Find(Frame frame, string label, CancellationToken ct, List<Target> candidates = null)
         {
             var root = AutomationElement.FromHandle(frame.Window);
             var walk = TreeWalker.ControlViewWalker;
@@ -201,7 +201,7 @@ namespace Lunalo
                     {
                         q.Enqueue(e);
                         var name = e.Current.Name;
-                        if (string.IsNullOrEmpty(name) || name.IndexOf(label, StringComparison.OrdinalIgnoreCase) < 0 || e.Current.IsOffscreen || e.Current.IsPassword)
+                        if (string.IsNullOrEmpty(name) || name.Length > 160 || e.Current.IsOffscreen || e.Current.IsPassword)
                             continue;
                         var r = e.Current.BoundingRectangle;
                         if (r.IsEmpty || r.Width <= 0 || r.Height <= 0)
@@ -215,6 +215,11 @@ namespace Lunalo
                             Element = e,
                             Label = name
                         };
+                        var kind = e.Current.ControlType;
+                        if (candidates != null && candidates.Count < 48 && e.Current.IsEnabled && (kind == ControlType.Button || kind == ControlType.Hyperlink || kind == ControlType.TabItem || kind == ControlType.Edit || kind == ControlType.MenuItem || kind == ControlType.CheckBox || kind == ControlType.ListItem || kind == ControlType.ComboBox))
+                            candidates.Add(t);
+                        if (name.IndexOf(label, StringComparison.OrdinalIgnoreCase) < 0)
+                            continue;
                         if (name.Equals(label, StringComparison.OrdinalIgnoreCase))
                             return t;
                         if (partial == null || name.Length < partial.Label.Length)
@@ -306,17 +311,22 @@ namespace Lunalo
                 var r = target.Element.Current.BoundingRectangle;
                 if (r.IsEmpty || !r.Contains(p.X, p.Y) || target.Label != target.Element.Current.Name || target.Element.Current.IsPassword || !target.Element.Current.IsEnabled)
                     throw new Exception("Control changed.");
-                if (verb == "click" && target.Element.TryGetCurrentPattern(InvokePattern.Pattern, out var inv))
-                {
-                    Verify(f);
-                    ct.ThrowIfCancellationRequested();
-                    ((InvokePattern)inv).Invoke();
-                    return;
-                }
             }
 
             await Move(f, p, ct);
             Guard(f, p, ct);
+            if (target.Element != null)
+            {
+                var r = target.Element.Current.BoundingRectangle;
+                if (r.IsEmpty || !r.Contains(p.X, p.Y) || target.Label != target.Element.Current.Name || target.Element.Current.IsPassword)
+                    throw new Exception("Control moved during pointer travel.");
+                var hit = AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y));
+                for (int depth = 0; depth < 7 && hit != null && !hit.Equals(target.Element); depth++)
+                    hit = TreeWalker.ControlViewWalker.GetParent(hit);
+                if (hit == null || !hit.Equals(target.Element))
+                    throw new Exception("The intended control is covered.");
+            }
+
             if (verb == "move")
                 return;
             if (verb == "scroll")

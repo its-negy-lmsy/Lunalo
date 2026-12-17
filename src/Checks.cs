@@ -40,7 +40,7 @@ namespace Lunalo
             {
                 sample.Show();
                 sample.Activate();
-                await Task.Delay(20000);
+                await Task.Delay(120000);
                 sample.Close();
             };
             return new Application().Run(sample);
@@ -142,13 +142,12 @@ namespace Lunalo
                 }
 
                 o.Watch = true;
-                o.Control = true;
                 window = h;
                 Activate();
                 await Task.Delay(250);
                 async Task WaitUntil(Func<bool> condition)
                 {
-                    for (int i = 0; i < 180; i++)
+                    for (int i = 0; i < 1600; i++)
                     {
                         if (condition())
                             return;

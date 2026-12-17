@@ -15,7 +15,7 @@ using Map = System.Collections.Generic.Dictionary<string, object>;
 
 namespace Lunalo
 {
-    class Backend : IDisposable
+    partial class Backend : IDisposable
     {
         public readonly Dictionary<Role, string> Files = new Dictionary<Role, string>();
         readonly Dictionary<Role, Process> pool = new Dictionary<Role, Process>();

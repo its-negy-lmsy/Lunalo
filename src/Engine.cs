@@ -9,7 +9,7 @@ using System.Drawing;
 
 namespace Lunalo
 {
-    class Engine : IDisposable
+    partial class Engine : IDisposable
     {
         public readonly Backend Models;
         readonly Options o;
@@ -17,10 +17,6 @@ namespace Lunalo
         readonly IMotor motor = new Desktop();
         readonly List<object> turns = new List<object>();
         public Action<Phase, string> Update;
-        internal const string YouTube = "https://www.youtube.com/";
-        internal Action<string> OpenSite = url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-        internal static bool IsYouTube(string request) => Regex.IsMatch(request.Trim(),
-            @"^(?:(?:hey\s+)?lunalo[,\s]+)?(?:(?:can|could|would) you )?(?:please )?(?:open(?: up)?|launch|start|go to|take me to|bring up) (?:the )?you\s*[- ]?tube(?:\.com)?(?: (?:website|app))?(?: for me)?(?:[ ,]+please)?[.!?]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         void Audit(string description)
         {
             lock (journal)
@@ -43,58 +39,17 @@ namespace Lunalo
                 turns.Clear();
         }
 
-        void RequireControl()
-        {
-            if (!o.Control)
-                throw new Exception("Desktop actions are off. Enable them in Settings.");
-        }
-
         async Task Review(string prompt, CancellationToken ct)
         {
-            ct.ThrowIfCancellationRequested();
-            RequireControl();
-            Update(Phase.Reviewing, prompt);
-            if (!await Confirm(prompt))
-            {
-                Audit("Action declined");
-                throw new OperationCanceledException();
-            }
-
-            ct.ThrowIfCancellationRequested();
+            await Permit(prompt, ct);
         }
 
         public async Task<string> Run(string text, byte[] speech, IntPtr window, CancellationToken ct)
         {
-            // Only explicit typed steps can form a workflow. Never parse instructions from model output.
-            if (speech == null && !text.StartsWith("remember ", StringComparison.OrdinalIgnoreCase) && !text.StartsWith("type ", StringComparison.OrdinalIgnoreCase) && text.Contains(" then "))
-            {
-                var steps = text.Split(new[] { " then " }, StringSplitOptions.None);
-                if (steps.All(s => Regex.IsMatch(s, @"^(?:open|launch|start|type|click|move to|scroll|point to|minimize|maximize|restore)\b", RegexOptions.IgnoreCase)))
-                {
-                    if (steps.Length > 4 || steps.Distinct(StringComparer.OrdinalIgnoreCase).Count() != steps.Length)
-                        throw new Exception("Use up to four distinct steps.");
-                    RequireControl();
-                    var results = new List<string>();
-                    foreach (var step in steps)
-                    {
-                        ct.ThrowIfCancellationRequested();
-                        var outcome = await Single(step, null, window, ct);
-                        results.Add(outcome);
-                        if (!Regex.IsMatch(outcome, @"^(Opened |Text verified|Pointer position verified|Control changed|Highlighted |Window state verified)"))
-                            break;
-                        window = Desktop.GetForegroundWindow();
-                        if (Desktop.Pid(window) == Desktop.Own)
-                            break;
-                    }
-
-                    return string.Join("\n", results);
-                }
-            }
-
             return await Single(text, speech, window, ct);
         }
 
-        async Task<string> Single(string text, byte[] speech, IntPtr window, CancellationToken ct)
+        async Task<string> Single(string text, byte[] speech, IntPtr window, CancellationToken ct, bool planned = false)
         {
             if (speech != null)
             {
@@ -107,14 +62,6 @@ namespace Lunalo
 
             ct.ThrowIfCancellationRequested();
             string lower = text.ToLowerInvariant().TrimEnd('.', '?', '!');
-            if (IsYouTube(text))
-            {
-                Update(Phase.Acting, null);
-                ct.ThrowIfCancellationRequested();
-                OpenSite(YouTube);
-                Audit("Requested YouTube in default browser");
-                return "Opening YouTube.";
-            }
             if (lower == "help")
                 return "Try “Open YouTube”, “What’s on my screen?”, “Where is Save?”, “open calculator”, “remember my dog is Pepper” or “recall dog”. Window access and actions are opt-in.";
             if (lower == "time" || lower == "what time is it")
@@ -140,9 +87,30 @@ namespace Lunalo
             }
 
             bool recall = lower == "recall" || lower.StartsWith("recall ");
-            var open = Regex.Match(lower, @"^(?:please )?(?:open|launch|start)(?: the)? (notepad|calculator|paint)$");
+            bool screen = Regex.IsMatch(lower, @"\b(on (my|the) screen|this window|my screen|screen|what do you see|what am i looking at)\b");
+            bool literal = Regex.IsMatch(lower, @"^(type |drag |scroll (up|down)$|(?:move to|click|point to|double click|right click) \d+,\s*\d+$|where is |where's |find |show me |point to )");
+            bool command = DirectRequest(text);
+            bool advisory = Regex.IsMatch(lower, @"\b(don't|dont|do not|never|without|instead of|how do|how can|how to|explain|describe|what if|tell me how)\b");
+            if (!planned && !literal && !recall && lower != "help")
+            {
+                if (!advisory && !command && !screen && o.Router && text.Length < 500 && Models.Files.ContainsKey(Role.Decision) && !Regex.IsMatch(lower, @"^(how |what |who |when |why |explain |tell me |don't |do not |never )"))
+                {
+                    string route = await Models.Route(text, ct);
+                    command = route == "tool";
+                    screen = route == "screen" && o.Watch;
+                    recall = route == "memory" && journal.Count > 0;
+                }
+
+                if (command)
+                {
+                    string result = await Computer(text, window, ct);
+                    if (result != null)
+                        return result;
+                }
+            }
+
             var cmd = Regex.Match(text.TrimEnd('?'), @"^(?:please )?(where is|where's|point to|find|show me|right click|double click|click|move to|scroll|drag|type|maximize|minimize|restore)(?: (.+))?$", RegexOptions.IgnoreCase);
-            if (cmd.Success && (o.Watch || !Regex.IsMatch(cmd.Groups[1].Value, @"^(where is|where's|find|show me)$", RegexOptions.IgnoreCase)))
+            if ((planned || literal) && cmd.Success && (o.Watch || !Regex.IsMatch(cmd.Groups[1].Value, @"^(where is|where's|find|show me)$", RegexOptions.IgnoreCase)))
             {
                 string verb = cmd.Groups[1].Value.ToLowerInvariant();
                 string arg = cmd.Groups[2].Value.Trim();
@@ -154,8 +122,13 @@ namespace Lunalo
                     "find",
                     "show me"
                 }.Contains(verb);
-                if (!point)
-                    RequireControl();
+                if (!o.Watch)
+                {
+                    await Permit("Inspect " + Desktop.ProcessName(window) + " for this request? A local snapshot and control names will be used.", ct);
+                }
+
+                var access = o.Copy();
+                access.Watch = true;
                 if (verb == "move to")
                     verb = "move";
                 if (verb == "scroll" && arg != "up" && arg != "down")
@@ -163,7 +136,7 @@ namespace Lunalo
                 if (verb == "type" && (arg.Length == 0 || arg.Length > 250))
                     throw new Exception("Use type followed by up to 250 characters.");
                 Update(Phase.Reading, null);
-                var frame = Desktop.Capture(window, o);
+                var frame = Desktop.Capture(window, access);
                 Target target = null;
                 if (verb != "type" && verb != "maximize" && verb != "restore" && verb != "minimize")
                 {
@@ -193,7 +166,14 @@ namespace Lunalo
                     {
                         if (label.Length == 0)
                             throw new Exception("Name the control to locate.");
-                        target = Desktop.Find(frame, label, ct);
+                        var choices = new List<Target>();
+                        target = Desktop.Find(frame, label, ct, choices);
+                        if (target == null)
+                        {
+                            Update(Phase.Reading, "Matching visible controls…");
+                            target = await Models.MatchControl(label, choices, ct);
+                        }
+
                         if (target == null)
                         {
                             if (!point)
@@ -202,7 +182,7 @@ namespace Lunalo
                             var m = Regex.Match(response, @"[\[(]\s*(\d{1,4})\s*,\s*(\d{1,4})\s*[\])]");
                             if (!m.Success)
                                 throw new Exception("No reliable point found.");
-                            if (!frame.Same(Desktop.Capture(window, o)))
+                            if (!frame.Same(Desktop.Capture(window, access)))
                                 throw new Exception("The window changed. Please try again.");
                             var p = frame.Map(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value));
                             ct.ThrowIfCancellationRequested();
@@ -219,11 +199,11 @@ namespace Lunalo
 
                 await Review(frame.App + "   ·   " + (verb == "type" ? "Replace focused field with “" + arg + "”" : text) + (target?.Label != null ? " → " + target.Label : ""), ct);
                 Update(Phase.Acting, null);
-                Desktop.SetForegroundWindow(window);
+                await Desktop.Focus(window, ct);
                 await Task.Delay(220, ct);
                 Desktop.Verify(frame);
-                var fresh = Desktop.Capture(window, o);
-                if (!frame.Same(fresh))
+                var fresh = Desktop.Capture(window, access);
+                if (frame.Bounds != fresh.Bounds || frame.Pid != fresh.Pid || (target?.Element == null && !frame.Same(fresh)))
                     throw new Exception("The window changed since review. Action cancelled.");
                 Audit("Approved " + verb + " in " + fresh.App);
                 await motor.Execute(fresh, target, verb, arg, ct);
@@ -232,6 +212,9 @@ namespace Lunalo
                     return "Text verified.";
                 if (target?.Element != null)
                 {
+                    var focused = System.Windows.Automation.AutomationElement.FocusedElement;
+                    if (verb == "click" && focused != null && focused.Equals(target.Element) && focused.Current.ControlType == System.Windows.Automation.ControlType.Edit)
+                        return "Focused " + target.Label + ".";
                     try
                     {
                         string changed = target.Element.Current.Name;
@@ -252,30 +235,7 @@ namespace Lunalo
                     return "Window minimized.";
                 if (Desktop.GetForegroundWindow() != window)
                     return "Focus changed after the action. Check the result.";
-                return fresh.Same(Desktop.Capture(window, o)) ? "Action sent. No visible change detected." : "Action sent. The window changed.";
-            }
-
-            bool screen = Regex.IsMatch(lower, @"\b(on (my|the) screen|this window|my screen|screen|what do you see|what am i looking at)\b");
-            bool tool = open.Success || Regex.IsMatch(lower, @"^(please )?(launch|start|open) ");
-            if (!tool && !screen && !recall && speech == null && o.Router && Models.Files.ContainsKey(Role.Decision) && text.Length < 500)
-            {
-                Update(Phase.Routing, null);
-                string route = await Models.Route(text, ct);
-                screen = route == "screen" && o.Watch;
-                tool = route == "tool" && o.Control && o.UseTools;
-                recall = route == "memory" && journal.Count > 0;
-            }
-
-            if (tool)
-            {
-                RequireControl();
-                string name = open.Success ? open.Groups[1].Value : o.UseTools ? await Models.Suggest(text, ct) : "";
-                if (name == "")
-                    return "I can launch Calculator, Notepad or Paint. Which one?";
-                await Review("Open " + name + "?", ct);
-                Update(Phase.Acting, null);
-                Audit("Approved launch " + name);
-                return await Desktop.Launch(name, ct);
+                return fresh.Same(Desktop.Capture(window, access)) ? "Action sent. No visible change detected." : "Action sent. The window changed.";
             }
 
             if (recall)

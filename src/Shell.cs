@@ -60,10 +60,11 @@ namespace Lunalo
             if (!o.VoiceSetup)
             {
                 o.Hands = o.Speak = o.Neural = true;
-                o.Light = false;
+                o.Light = true;
                 o.Voice = "";
             }
             mic.Stream.Started += Interrupt;
+            if (!o.Silver) { o.Light = true; o.Silver = true; }
             Title = "Lunalo";
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
@@ -206,7 +207,7 @@ namespace Lunalo
                 o.VoiceSetup = true;
                 o.Hands = true;
                 var saved = o.Copy();
-                saved.Mic = saved.Watch = saved.Control = false;
+                saved.Mic = saved.Watch = false;
                 Disk.Save("settings.dat", saved);
                 consent.Visibility = Visibility.Collapsed;
                 ShowText("");
@@ -433,7 +434,7 @@ namespace Lunalo
         void WatchStyle()
         {
             eye.Foreground = o.Watch ? d.Accent : d.Muted;
-            eye.Background = o.Watch ? d.Paper : Brushes.Transparent;
+            eye.Background = o.Watch ? d.Surface : Brushes.Transparent;
             screenStatus.Visibility = o.Watch || o.Provider != "Local" ? Visibility.Visible : Visibility.Collapsed;
             screenStatus.Margin = new Thickness(10, 6, 6, 0);
             screenStatus.Text = (o.Provider == "Local" ? "" : o.Provider + " · text only   ") + (o.Watch ? "Window access on" : "");
