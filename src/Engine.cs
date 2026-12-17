@@ -17,6 +17,10 @@ namespace Lunalo
         readonly IMotor motor = new Desktop();
         readonly List<object> turns = new List<object>();
         public Action<Phase, string> Update;
+        internal const string YouTube = "https://www.youtube.com/";
+        internal Action<string> OpenSite = url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        internal static bool IsYouTube(string request) => Regex.IsMatch(request.Trim(),
+            @"^(?:(?:hey\s+)?lunalo[,\s]+)?(?:(?:can|could|would) you )?(?:please )?(?:open(?: up)?|launch|start|go to|take me to|bring up) (?:the )?you\s*[- ]?tube(?:\.com)?(?: (?:website|app))?(?: for me)?(?:[ ,]+please)?[.!?]*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         void Audit(string description)
         {
             lock (journal)
@@ -103,8 +107,16 @@ namespace Lunalo
 
             ct.ThrowIfCancellationRequested();
             string lower = text.ToLowerInvariant().TrimEnd('.', '?', '!');
+            if (IsYouTube(text))
+            {
+                Update(Phase.Acting, null);
+                ct.ThrowIfCancellationRequested();
+                OpenSite(YouTube);
+                Audit("Requested YouTube in default browser");
+                return "Opening YouTube.";
+            }
             if (lower == "help")
-                return "Try “What’s on my screen?”, “Where is Save?”, “open calculator”, “remember my dog is Pepper” or “recall dog”. Window access and actions are opt-in.";
+                return "Try “Open YouTube”, “What’s on my screen?”, “Where is Save?”, “open calculator”, “remember my dog is Pepper” or “recall dog”. Window access and actions are opt-in.";
             if (lower == "time" || lower == "what time is it")
                 return DateTime.Now.ToString("h:mm tt • dddd, d MMMM");
             if (lower == "stop" || lower == "cancel")
@@ -245,7 +257,7 @@ namespace Lunalo
 
             bool screen = Regex.IsMatch(lower, @"\b(on (my|the) screen|this window|my screen|screen|what do you see|what am i looking at)\b");
             bool tool = open.Success || Regex.IsMatch(lower, @"^(please )?(launch|start|open) ");
-            if (!tool && !screen && !recall && o.Router && Models.Files.ContainsKey(Role.Decision) && text.Length < 500)
+            if (!tool && !screen && !recall && speech == null && o.Router && Models.Files.ContainsKey(Role.Decision) && text.Length < 500)
             {
                 Update(Phase.Routing, null);
                 string route = await Models.Route(text, ct);
@@ -287,16 +299,14 @@ namespace Lunalo
                 image = Desktop.Capture(window, o).Image;
             }
 
-            if (!screen && o.Provider != "Local" && speech != null)
-                throw new Exception("External chat is text-only. Type your question to send it.");
             Update(Phase.Thinking, null);
             List<object> previous = null;
-            if (!screen)
+            if (!screen && (speech == null || o.Provider == "Local"))
                 lock (turns)
                     previous = turns.ToList();
-            string answer = await Models.Chat(text, image, null, false, previous, s => Update(Phase.Thinking, s), ct);
+            string answer = await Models.Chat(text, image, null, false, previous, s => Update(Phase.Thinking, s), ct, speech != null);
             ct.ThrowIfCancellationRequested();
-            if (!screen)
+            if (!screen && (speech == null || o.Provider == "Local"))
                 lock (turns)
                 {
                     ct.ThrowIfCancellationRequested();

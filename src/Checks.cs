@@ -77,6 +77,14 @@ namespace Lunalo
                 await Task.Delay(350);
                 Snapshot(this, "bar");
                 log.WriteLine("Rendered bar");
+                ToggleKeyboard();
+                await Task.Delay(250);
+                Snapshot(this, "keyboard");
+                ToggleKeyboard();
+                AskStartup();
+                await Task.Delay(250);
+                Snapshot(this, "consent");
+                consent.Visibility = Visibility.Collapsed;
                 Settings();
                 await Task.Delay(400);
                 Snapshot(prefs, "prefs");

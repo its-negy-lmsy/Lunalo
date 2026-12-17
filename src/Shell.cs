@@ -35,12 +35,15 @@ namespace Lunalo
         readonly Forms.NotifyIcon tray = new Forms.NotifyIcon();
         Design d;
         IntPtr handle, window;
-        CancellationTokenSource current;
+        CancellationTokenSource current, preheat;
         TaskCompletionSource<bool> review;
         Window mark, prefs;
         TextBox input;
         TextBlock state, detail, screenStatus;
-        Button talk, eye, collapse;
+        Button talk, eye, keyboard;
+        Border composer;
+        StackPanel consent;
+        bool typing;
         ScrollViewer answer;
         StackPanel approval;
         Border[] bars;
@@ -54,6 +57,13 @@ namespace Lunalo
         public Shell(string[] args)
         {
             testing = args.Contains("--ui-test");
+            if (!o.VoiceSetup)
+            {
+                o.Hands = o.Speak = o.Neural = true;
+                o.Light = false;
+                o.Voice = "";
+            }
+            mic.Stream.Started += Interrupt;
             Title = "Lunalo";
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
@@ -97,12 +107,13 @@ namespace Lunalo
                 tray.ContextMenuStrip.Items.Add("Quit", null, (a, b) => Close());
                 tray.DoubleClick += (a, b) => Reveal();
                 tray.Visible = true;
-                timer.Interval = TimeSpan.FromMilliseconds(60);
+                timer.Interval = TimeSpan.FromMilliseconds(30);
                 timer.Tick += (a, b) => Tick();
                 timer.Start();
                 if (hotkeyError != "")
                     ShowText(hotkeyError);
-                input.Focus();
+                if (!o.VoiceSetup) AskStartup();
+                else if (o.StartVoice && o.Hands) { o.Mic = true; Talk(); }
                 Design.Fade((UIElement)Content);
             };
             Left = SystemParameters.WorkArea.Left + (SystemParameters.WorkArea.Width - 434) / 2;
@@ -184,7 +195,42 @@ namespace Lunalo
                 WindowState = WindowState.Normal;
             Activate();
             SetSmall(false);
-            input.Focus();
+            if (typing) input.Focus();
+        }
+
+        void AskStartup()
+        {
+            void Decide(bool start)
+            {
+                o.StartVoice = start;
+                o.VoiceSetup = true;
+                o.Hands = true;
+                var saved = o.Copy();
+                saved.Mic = saved.Watch = saved.Control = false;
+                Disk.Save("settings.dat", saved);
+                consent.Visibility = Visibility.Collapsed;
+                ShowText("");
+                if (start) { o.Mic = true; Talk(); }
+            }
+            ShowText("Listen when Lunalo opens? Audio stays on this PC. You can speak over replies or tap the mic to mute.");
+            consent.Children.Clear();
+            consent.Children.Add(d.Button("Stay muted", "Start muted", () => Decide(false)));
+            consent.Children.Add(d.Button("Enable voice", "Listen now and at launch", () => Decide(true), false, true));
+            consent.Visibility = Visibility.Visible;
+        }
+
+        void ToggleKeyboard()
+        {
+            typing = !typing;
+            composer.Visibility = typing ? Visibility.Visible : Visibility.Collapsed;
+            keyboard.Background = typing ? d.Surface : Brushes.Transparent;
+            if (typing)
+            {
+                SetSmall(false);
+                Design.Fade(composer);
+                input.Focus();
+            }
+            else Keyboard.ClearFocus();
         }
 
         void Build()
@@ -198,27 +244,33 @@ namespace Lunalo
                 Width = 30,
                 Margin = new Thickness(0, 0, 9, 0)
             };
+            typing = false;
             var name = d.Label("Lunalo", 15);
             name.FontWeight = FontWeights.SemiBold;
-            state = d.Label("Ready", 12, d.Muted);
-            state.Margin = new Thickness(10, 0, 2, 0);
+            state = d.Label("Muted", 11, d.Muted);
+            state.Margin = new Thickness(0, 1, 0, 0);
             screenStatus = d.Label("", 11, d.Muted);
             screenStatus.TextTrimming = TextTrimming.CharacterEllipsis;
             screenStatus.TextWrapping = TextWrapping.NoWrap;
-            bars = Enumerable.Range(0, 5).Select(i => new Border { Background = d.Accent, Width = 3, Height = 4, CornerRadius = new CornerRadius(2), Margin = new Thickness(1.5, 0, 1.5, 0) }).ToArray();
+            bars = Enumerable.Range(0, 17).Select(i => new Border
+            {
+                Background = d.Accent, Width = 2, Height = 3,
+                CornerRadius = new CornerRadius(2), Margin = new Thickness(1,0,1,0)
+            }).ToArray();
             var levels = Design.Row(bars);
-            levels.Margin = new Thickness(5, 0, 4, 0);
-            var left = Design.Row(logo, name, state, levels);
-            var head = new DockPanel
-            {
-                Margin = new Thickness(5, 0, 0, 0)
-            };
-            collapse = d.Button("\uE70D", "Collapse or expand", () => SetSmall(!small), true);
-            var actions = Design.Row(d.Button("\uE71A", "Stop   Ctrl + Alt + X", Stop, true), d.Button("\uE713", "Settings", Settings, true), collapse, d.Button("\uE921", "Hide to tray", () =>
-            {
-                Stop();
-                Hide();
-            }, true));
+            levels.Height = 30;
+            var identity = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Width = 88, Children = { name, state } };
+            var left = Design.Row(logo, identity, levels);
+            var head = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+            keyboard = d.Button("\uE765", "Show or hide keyboard", ToggleKeyboard, true);
+            eye = d.Button("\uE7F4", "Window access", ToggleWatch, true);
+            talk = d.Button("\uE720", "Voice on or off   Ctrl + Alt + M", Talk, true, true);
+            var actions = Design.Row(talk, keyboard, eye, d.Button("\uE71A", "Stop and mute   Ctrl + Alt + X", Stop, true),
+                d.Button("\uE713", "Settings", Settings, true), d.Button("\uE921", "Hide to tray", () =>
+                {
+                    Stop();
+                    Hide();
+                }, true));
             DockPanel.SetDock(actions, Dock.Right);
             head.Children.Add(actions);
             head.Children.Add(left);
@@ -244,8 +296,9 @@ namespace Lunalo
             approval.Visibility = Visibility.Collapsed;
             approval.HorizontalAlignment = HorizontalAlignment.Right;
             approval.Margin = new Thickness(4, 0, 4, 10);
-            eye = d.Button("\uE7F4", "Share or pause the last active window", ToggleWatch, true);
-            talk = d.Button("\uE720", "Start or finish voice input   Ctrl + Alt + M", Talk, true);
+            consent = Design.Row();
+            consent.HorizontalAlignment = HorizontalAlignment.Right;
+            consent.Visibility = Visibility.Collapsed;
             input = new TextBox
             {
                 FontSize = 14,
@@ -278,14 +331,13 @@ namespace Lunalo
                 }
             };
             var edit = new DockPanel();
-            DockPanel.SetDock(eye, Dock.Left);
-            edit.Children.Add(eye);
-            var buttons = Design.Row(talk, d.Button("\uE74A", "Send", Send, true, true));
+            var buttons = Design.Row(d.Button("\uE74A", "Send", Send, true, true));
             DockPanel.SetDock(buttons, Dock.Right);
             edit.Children.Add(buttons);
             edit.Children.Add(field);
-            var box = new Border
+            composer = new Border
             {
+                Visibility = Visibility.Collapsed,
                 Background = d.Surface,
                 CornerRadius = new CornerRadius(23),
                 Padding = new Thickness(5, 6, 5, 6),
@@ -303,7 +355,8 @@ namespace Lunalo
                             answer,
                             approval,
                             screenStatus,
-                            box
+                            consent,
+                            composer
                         }
                     }
                 }
@@ -322,7 +375,7 @@ namespace Lunalo
                 BorderBrush = d.Line,
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(25),
-                Padding = new Thickness(12, 10, 12, 12),
+                Padding = new Thickness(14, 10, 10, 10),
                 Child = all
             };
             SetSmall(false);
@@ -332,23 +385,22 @@ namespace Lunalo
 
         void SetSmall(bool b)
         {
-            if (b && (review != null || mic.Active))
+            if (b && (review != null || consent.IsVisible))
                 return;
             small = b;
             editor.Visibility = b ? Visibility.Collapsed : Visibility.Visible;
-            ((Border)Content).Width = b ? 390 : 446;
-            collapse.Content = b ? "\uE70E" : "\uE70D";
-            if (!b)
-                Design.Fade(editor);
+            ((Border)Content).Width = 458;
         }
 
         void SetPhase(Phase p)
         {
             phase = p;
-            state.Text = p.ToString();
-            state.Foreground = p == Phase.Ready ? d.Muted : d.Accent;
-            talk.Foreground = mic.Active ? d.Accent : d.Ink;
-            talk.Content = mic.Active ? "\uE73E" : "\uE720";
+            state.Text = p == Phase.Ready || p == Phase.Stopped ? (mic.Active ? "Listening" : "Muted") : p.ToString();
+            state.Foreground = mic.Active ? d.Accent : d.Muted;
+            talk.Foreground = mic.Active ? d.Contrast : d.Ink;
+            talk.Background = mic.Active ? d.Accent : d.Surface;
+            talk.Content = mic.Active && !hands ? "\uE73E" : "\uE720";
+            talk.ToolTip = mic.Active ? (hands ? "Mute microphone" : "Finish speaking") : "Start voice";
             if (p == Phase.Acting)
             {
                 approval.Visibility = Visibility.Collapsed;
@@ -371,7 +423,7 @@ namespace Lunalo
         {
             if (!o.Watch && !Allow("Allow local snapshots of the last active window while Lunalo is visible? Images stay in memory. Exclusions are in Settings."))
                 return;
-            Stop();
+            CancelTurn();
             o.Watch = !o.Watch;
             latest = null;
             nextSample = DateTime.MinValue;
@@ -404,6 +456,7 @@ namespace Lunalo
                     Finish();
             }
 
+            if (mic.Active && WindowState == WindowState.Minimized) Stop();
             if (mic.Active)
                 try
                 {
@@ -418,7 +471,13 @@ namespace Lunalo
                 }
 
             for (int i = 0; i < bars.Length; i++)
-                bars[i].Height = 4 + (mic.Active ? mic.Level * 23 : current != null ? 10 : 0) * (.55 + .45 * Math.Sin(Environment.TickCount * .013 + i * 1.8));
+            {
+                double envelope = Math.Sin(Math.PI * (i+1) / (bars.Length+1));
+                double amplitude = mic.Active && mic.Level > .04 ? 25 * mic.Level : current != null ? 13 : mic.Active ? 5 : 0;
+                double wave = .65 + .35 * Math.Sin(Environment.TickCount * .014 + i * .86);
+                bars[i].Height = 3 + envelope * amplitude * wave;
+                bars[i].Opacity = .28 + envelope * .72;
+            }
             if (o.Watch && IsVisible && !small && WindowState != WindowState.Minimized && !observing && window != IntPtr.Zero && DateTime.Now >= nextSample && current == null && prefs == null)
                 Observe();
         }
@@ -457,6 +516,21 @@ namespace Lunalo
             push = null;
             hands = false;
             mic.Dispose();
+            preheat?.Cancel();
+            preheat = null;
+            CancelTurn();
+        }
+
+        void Interrupt()
+        {
+            if (!hands) return;
+            CancelTurn();
+            ShowText("");
+            SetPhase(Phase.Listening);
+        }
+
+        void CancelTurn()
+        {
             var c = current;
             current = null;
             review?.TrySetResult(false);
@@ -471,16 +545,17 @@ namespace Lunalo
 
         void Talk()
         {
+            if (consent.IsVisible) { consent.Visibility = Visibility.Collapsed; ShowText(""); }
             if (mic.Active)
             {
-                Finish();
+                if (hands) Stop(); else Finish();
                 return;
             }
 
             Stop();
             if (!o.Mic)
             {
-                if (!Allow("Allow microphone input for this session? Audio is processed locally. Click the mic again to finish."))
+                if (!Allow("Enable local microphone input for this session? Tap the mic to mute."))
                     return;
                 o.Mic = true;
             }
@@ -489,13 +564,39 @@ namespace Lunalo
             Listen();
         }
 
+        async void PrepareVoice()
+        {
+            var session = preheat = new CancellationTokenSource();
+            var backend = engine.Models;
+            try
+            {
+                state.Text = "Warming up";
+                await Task.Run(() => backend.Start(Role.Omni, session.Token));
+            }
+            catch (Exception ex)
+            {
+                if (session == preheat && current == null) ShowText(ex.Message);
+            }
+            finally
+            {
+                if (session == preheat)
+                {
+                    preheat = null;
+                    if (current == null && mic.Active) SetPhase(Phase.Listening);
+                }
+                session.Dispose();
+            }
+        }
+
         void Listen()
         {
             try
             {
                 mic.Start(o.Input);
                 SetPhase(Phase.Listening);
-                ShowText(hands ? "Listening for your next question. Stop ends hands-free mode." : "Speak, then tap the checkmark to send.");
+                consent.Visibility = Visibility.Collapsed;
+                ShowText(hands ? "" : "Speak, then tap the checkmark to send.");
+                if (hands) PrepareVoice();
             }
             catch (Exception e)
             {
@@ -510,7 +611,7 @@ namespace Lunalo
             byte[] wav;
             try
             {
-                wav = mic.Finish();
+                wav = mic.Finish(hands);
             }
             catch (Exception e)
             {
@@ -522,12 +623,14 @@ namespace Lunalo
 
             if (wav == null)
             {
+                if (hands) return;
                 hands = false;
                 SetPhase(Phase.Ready);
                 ShowText("No speech detected.");
                 return;
             }
 
+            CancelTurn();
             Begin("", wav);
         }
 
@@ -536,7 +639,7 @@ namespace Lunalo
             var text = input.Text.Trim();
             if (text == "")
                 return;
-            Stop();
+            if (hands) { mic.Stream.Reset(); CancelTurn(); } else Stop();
             input.Clear();
             Begin(text, null);
         }
@@ -608,8 +711,8 @@ namespace Lunalo
                             foreach (var part in System.Text.RegularExpressions.Regex.Split(result, @"(?<=[.!?])\s+").Where(x => x.Length > 0))
                             {
                                 ct.ThrowIfCancellationRequested();
-                                byte[] sound = config.Neural ? await worker.Models.Speak(part, ct) : Voice.SystemVoice(part, config.Voice);
-                                await Voice.Play(sound, config.Output, ct);
+                                if (config.Neural) await worker.Models.StreamSpeech(part, config.Output, ct);
+                                else await Voice.Play(Voice.SystemVoice(part, config.Voice), config.Output, ct);
                             }
                         }, ct);
                     }
@@ -645,14 +748,8 @@ namespace Lunalo
                     current = null;
                     review = null;
                     approval.Visibility = Visibility.Collapsed;
-                    if (done)
-                    {
-                        SetPhase(Phase.Ready);
-                        if (hands)
-                            Listen();
-                    }
-                    else
-                        hands = false;
+                    if (hands && mic.Active) SetPhase(Phase.Listening);
+                    else if (done) SetPhase(Phase.Ready);
                 }
             }
         }

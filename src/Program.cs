@@ -37,6 +37,11 @@ namespace Lunalo
             Disk.Init();
             try
             {
+                if (args.Contains("--voice-test"))
+                {
+                    Task.Run(VoiceChecks.Run).GetAwaiter().GetResult();
+                    return 0;
+                }
                 if (args.Contains("--fixture"))
                     return Shell.Fixture();
                 if (args.Contains("--ui-test"))
