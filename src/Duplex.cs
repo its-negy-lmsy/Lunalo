@@ -59,7 +59,7 @@ namespace Lunalo
                 audio.SetLength(8000);
                 audio.Position = 8000;
             }
-            return (automatic && Talking && quiet >= 13) || audio.Length >= 960000;
+            return (automatic && Talking && quiet >= 9) || audio.Length >= 960000;
         }
 
         public byte[] Take()

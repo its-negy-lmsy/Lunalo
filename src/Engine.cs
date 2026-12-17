@@ -93,7 +93,7 @@ namespace Lunalo
             bool advisory = Regex.IsMatch(lower, @"\b(don't|dont|do not|never|without|instead of|how do|how can|how to|explain|describe|what if|tell me how)\b");
             if (!planned && !literal && !recall && lower != "help")
             {
-                if (!advisory && !command && !screen && o.Router && text.Length < 500 && Models.Files.ContainsKey(Role.Decision) && !Regex.IsMatch(lower, @"^(how |what |who |when |why |explain |tell me |don't |do not |never )"))
+                if (!advisory && !command && !screen && o.Router && Models.Residents.Contains("Decision") && text.Length < 500 && Models.Files.ContainsKey(Role.Decision) && !Regex.IsMatch(lower, @"^(how |what |who |when |why |explain |tell me |don't |do not |never )"))
                 {
                     string route = await Models.Route(text, ct);
                     command = route == "tool";
@@ -103,6 +103,9 @@ namespace Lunalo
 
                 if (command)
                 {
+                    var navigation=Regex.Match(text,@"^(?:please )?(?:navigate to|switch to|go to|open|select|show me) (?:the )?(.+?) (?:tab|section|panel|page|view)[.!?]*$",RegexOptions.IgnoreCase);
+                    if(navigation.Success && Desktop.Usable(window) && !Regex.IsMatch(text,@"\b(and|then|after|before)\b",RegexOptions.IgnoreCase))
+                        return await Navigate(window,navigation.Groups[1].Value,ct);
                     string result = await Computer(text, window, ct);
                     if (result != null)
                         return result;
@@ -122,10 +125,9 @@ namespace Lunalo
                     "find",
                     "show me"
                 }.Contains(verb);
-                if (!o.Watch)
-                {
-                    await Permit("Inspect " + Desktop.ProcessName(window) + " for this request? A local snapshot and control names will be used.", ct);
-                }
+                bool pixels = verb=="drag" || Regex.IsMatch(arg,@"^\d+,\s*\d+$");
+                if (pixels && !o.Watch)
+                    await Permit("Use a local snapshot for this pixel target?", ct);
 
                 var access = o.Copy();
                 access.Watch = true;
@@ -136,7 +138,7 @@ namespace Lunalo
                 if (verb == "type" && (arg.Length == 0 || arg.Length > 250))
                     throw new Exception("Use type followed by up to 250 characters.");
                 Update(Phase.Reading, null);
-                var frame = Desktop.Capture(window, access);
+                var frame = pixels ? Desktop.Capture(window, access) : Desktop.Inspect(window,access);
                 Target target = null;
                 if (verb != "type" && verb != "maximize" && verb != "restore" && verb != "minimize")
                 {
@@ -178,6 +180,8 @@ namespace Lunalo
                         {
                             if (!point)
                                 throw new Exception("No matching accessible control. Try “point to " + label + "” for a visual estimate.");
+                            if (!o.Watch) await Permit("Use a local screenshot to estimate the target?",ct);
+                            frame=Desktop.Capture(window,access);
                             var response = await Models.Chat("Click the " + label + ".", frame.Image, null, true, null, null, ct);
                             var m = Regex.Match(response, @"[\[(]\s*(\d{1,4})\s*,\s*(\d{1,4})\s*[\])]");
                             if (!m.Success)
@@ -197,17 +201,19 @@ namespace Lunalo
                         return "Highlighted " + (target.Label ?? label) + " in " + frame.App + ".";
                 }
 
-                await Review(frame.App + "   ·   " + (verb == "type" ? "Replace focused field with “" + arg + "”" : text) + (target?.Label != null ? " → " + target.Label : ""), ct);
+                if (pixels || (verb!="move" && verb!="scroll" && !SafeNavigation(verb,target)))
+                    await Review(frame.App + "   ·   " + (verb == "type" ? "Replace focused field with “" + arg + "”" : text) + (target?.Label != null ? " → " + target.Label : ""), ct);
                 Update(Phase.Acting, null);
                 await Desktop.Focus(window, ct);
-                await Task.Delay(220, ct);
                 Desktop.Verify(frame);
-                var fresh = Desktop.Capture(window, access);
-                if (frame.Bounds != fresh.Bounds || frame.Pid != fresh.Pid || (target?.Element == null && !frame.Same(fresh)))
+                var fresh = pixels ? Desktop.Capture(window, access) : Desktop.Inspect(window, access);
+                if (frame.Bounds != fresh.Bounds || frame.Pid != fresh.Pid || (pixels && !frame.Same(fresh)))
                     throw new Exception("The window changed since review. Action cancelled.");
-                Audit("Approved " + verb + " in " + fresh.App);
+                Audit("Dispatch " + verb + " in " + fresh.App);
                 await motor.Execute(fresh, target, verb, arg, ct);
-                await Task.Delay(280, ct);
+                if (verb=="move") return "Pointer position verified.";
+                if (verb=="scroll") return "Scroll input sent.";
+                await Task.Delay(90, ct);
                 if (verb == "type")
                     return "Text verified.";
                 if (target?.Element != null)
@@ -235,6 +241,7 @@ namespace Lunalo
                     return "Window minimized.";
                 if (Desktop.GetForegroundWindow() != window)
                     return "Focus changed after the action. Check the result.";
+                if (!pixels) return "Input sent. No state change verified.";
                 return fresh.Same(Desktop.Capture(window, access)) ? "Action sent. No visible change detected." : "Action sent. The window changed.";
             }
 

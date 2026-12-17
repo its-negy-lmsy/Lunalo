@@ -114,6 +114,20 @@ namespace Lunalo
         {
             if (!o.Watch)
                 throw new Exception("Turn on window access first.");
+            return CheckControl(h,o);
+        }
+
+        public static Frame Inspect(IntPtr h,Options o)
+        {
+            int id=Pid(h);
+            string app=CheckControl(h,o);
+            var bounds=Bounds(h);
+            if(Pid(h)!=id)throw new Exception("The target changed.");
+            return new Frame { Window=h, Pid=id, Bounds=bounds, App=app, Time=DateTime.UtcNow };
+        }
+
+        static string CheckControl(IntPtr h,Options o)
+        {
             if (h == IntPtr.Zero || Pid(h) == Own)
                 throw new Exception("Switch to the app you want me to see, then come back.");
             using var p = Process.GetProcessById(Pid(h));
@@ -216,7 +230,7 @@ namespace Lunalo
                             Label = name
                         };
                         var kind = e.Current.ControlType;
-                        if (candidates != null && candidates.Count < 48 && e.Current.IsEnabled && (kind == ControlType.Button || kind == ControlType.Hyperlink || kind == ControlType.TabItem || kind == ControlType.Edit || kind == ControlType.MenuItem || kind == ControlType.CheckBox || kind == ControlType.ListItem || kind == ControlType.ComboBox))
+                        if (candidates != null && candidates.Count < 96 && e.Current.IsEnabled && (kind == ControlType.Button || kind == ControlType.Hyperlink || kind == ControlType.TabItem || kind == ControlType.TreeItem || kind == ControlType.Edit || kind == ControlType.MenuItem || kind == ControlType.CheckBox || kind == ControlType.ListItem || kind == ControlType.ComboBox))
                             candidates.Add(t);
                         if (name.IndexOf(label, StringComparison.OrdinalIgnoreCase) < 0)
                             continue;
@@ -245,19 +259,19 @@ namespace Lunalo
         {
             var start = Cursor.Position;
             var last = start;
-            for (int i = 1; i <= 24; i++)
+            for (int i = 1; i <= 12; i++)
             {
                 ct.ThrowIfCancellationRequested();
                 Verify(f);
                 var actual = Cursor.Position;
                 if (Math.Abs(actual.X - last.X) + Math.Abs(actual.Y - last.Y) > 8 || GetAsyncKeyState(27) < 0)
                     throw new OperationCanceledException();
-                double u = i / 24.0;
+                double u = i / 12.0;
                 u = u * u * (3 - 2 * u);
                 last = new Point(start.X + (int)Math.Round(u * (end.X - start.X)), start.Y + (int)Math.Round(u * (end.Y - start.Y)));
                 if (!SetCursorPos(last.X, last.Y))
                     throw new Exception("Cursor control denied.");
-                await Task.Delay(9, ct);
+                await Task.Delay(7, ct);
             }
         }
 

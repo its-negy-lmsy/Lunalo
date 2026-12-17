@@ -67,7 +67,19 @@ namespace Lunalo
         async Task<string> Computer(string request, IntPtr window, CancellationToken ct)
         {
             Update(Phase.Routing, null);
-            var steps = await Models.Plan(request, prior, ct);
+            // Resolve explicit motor instructions without a generation round trip.
+            // Compound requests and indirect language still use the local planner.
+            var instructionMatch=Regex.Match(request.TrimEnd('.','!','?'),@"^(?:please )?(minimi[sz]e|maximi[sz]e|restore|scroll|click|double click|right click|move to|hover over|point to)(?: (.+))?$",RegexOptions.IgnoreCase);
+            Step[] steps;
+            if(instructionMatch.Success && !Regex.IsMatch(request,@"\b(and|then|after|before|next)\b|[,;]",RegexOptions.IgnoreCase))
+            {
+                var verb=instructionMatch.Groups[1].Value.ToLowerInvariant().Replace("ise","ize");
+                var target=instructionMatch.Groups[2].Value.Trim();
+                if(verb=="move to"||verb=="hover over")verb="move";
+                if(verb=="point to")verb="point";
+                steps=new[]{new Step{action=verb,target=target}};
+            }
+            else steps=await Models.Plan(request,prior,ct);
             if (steps.Length == 1 && steps[0].action == "chat")
                 return null;
             if (steps.Any(s => s.action == "chat" || s.action == "screen" || s.action == "clarify"))
@@ -132,7 +144,7 @@ namespace Lunalo
                     }
                     else
                     {
-                        await Permit("Launch " + app + "?", ct);
+                        if(!direct || request.IndexOf(app,StringComparison.OrdinalIgnoreCase)<0) await Permit("Launch " + app + "?", ct);
                         Update(Phase.Acting, null);
                         var outcome = await Desktop.Launch(app, ct);
                         results.Add(outcome);
@@ -156,7 +168,7 @@ namespace Lunalo
                     if (matches.Length != 1)
                         return "I need a unique window title for " + arg + ".";
                     window = matches[0];
-                    await Permit("Switch to " + Desktop.Title(window) + "?", ct);
+                    if(!direct || request.IndexOf(arg,StringComparison.OrdinalIgnoreCase)<0) await Permit("Switch to " + Desktop.Title(window) + "?", ct);
                     await Desktop.Focus(window, ct);
                     RememberWindow(window, action);
                     results.Add("Window focused.");
@@ -175,6 +187,14 @@ namespace Lunalo
                         window = browsers[0];
                     }
 
+                    var named = Regex.Match(request, @"^(?:please )?(?:minimi[sz]e|maximi[sz]e|restore) (?:the )?(.+?)(?: window)?[.!?]*$", RegexOptions.IgnoreCase);
+                    if (named.Success && !Regex.IsMatch(named.Groups[1].Value,@"^(?:(?:this|that|my|current|active|last|previous) )?(?:it|this|that|tab|window|app|browser|screen|application)$",RegexOptions.IgnoreCase))
+                    {
+                        var name = named.Groups[1].Value;
+                        var matching = Desktop.Windows().Where(h => Desktop.ProcessName(h).Equals(name,StringComparison.OrdinalIgnoreCase) || Desktop.Title(h).IndexOf(name,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
+                        if(matching.Length!=1)return "I need a unique window title for "+name+".";
+                        window=matching[0];
+                    }
                     bool explicitWindow = Regex.IsMatch(request, @"\b(minimi[sz]e|maximi[sz]e|restore|hide|shrink|expand|bring .*back|fill .*screen)\b", RegexOptions.IgnoreCase);
                     if (!direct || !explicitWindow || !Regex.IsMatch(request, action.Replace("ize", "i[sz]e"), RegexOptions.IgnoreCase))
                         await Permit(action + " " + Desktop.ProcessName(window) + " window?", ct);

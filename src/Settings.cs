@@ -237,12 +237,12 @@ namespace Lunalo
             Flag("Allow window snapshots this session", draft.Watch, v => draft.Watch = v);
             Flag("Move the pointer to window controls", draft.ShowPointer, v => draft.ShowPointer = v);
             Flag("Use FunctionGemma for app suggestions", draft.UseTools, v => draft.UseTools = v);
-            Info("Only the last active window is sampled. Avoid sharing sensitive content. Clicks and typing require approval. Explicit window adjustments use Windows directly.");
+            Info("Only the last active window is sampled. Avoid sharing sensitive content. Explicit navigation uses accessible controls without screenshots. Other clicks and typing require approval.");
             Field("Excluded titles or process names, comma separated", draft.Exclude, v => draft.Exclude = v);
             Choose("Maximum image width", new[] { "800", "1024", "1280", "1600" }, Array.IndexOf(new[] { 800, 1024, 1280, 1600 }, draft.Width), i => draft.Width = new[] { 800, 1024, 1280, 1600 }[i]);
             Info("Launch Calculator, Paint or Notepad. Try “click Save”, “move to 80,120”, “scroll down” or “maximize”. No shell or remote MCP access.");
             Section("Models");
-            Flag("Route ambiguous requests through D1", draft.Router, v => draft.Router = v);
+            Flag("Use D1 for ambiguous requests when loaded", draft.Router, v => draft.Router = v);
             Choose("GPU layers · Vulkan", new[] { "CPU only", "8", "16", "All when memory permits" }, Array.IndexOf(new[] { 0, 8, 16, 99 }, draft.Layers), i => draft.Layers = new[] { 0, 8, 16, 99 }[i]);
             Choose("Context size", new[] { "4096", "8192" }, draft.Context == 4096 ? 0 : 1, i => draft.Context = i == 0 ? 4096 : 8192);
             foreach (Role r in Enum.GetValues(typeof(Role)))
